@@ -8,3 +8,6 @@ __pycache__/
 # Outros
 .env
 .DS_Store
+
+# Banco de dados local (SQLite)
+instance/

@@ -1,50 +1,91 @@
-# Registro dos Testes Manuais do CRUD
+# Registro dos Testes — Persistência com SQLite (Semana 04)
 
 **Estudante:** Sheila Matias Barroso
 
 ## Ambiente e procedimento
 
 - Data da execução: 11/12/2026.
-- Servidor iniciado do zero, sem chamados em memória, com:
-  `uv run flask --app app run --host=0.0.0.0 --port=5000`.
-- Testes executados pela **Swagger UI** em `http://localhost:5000/apidocs/`. Em cada operação: **Try it out**, preenchimento do `id` e/ou do corpo JSON e **Execute**.
-- O código não foi editado durante a sequência.
-- IDs usados conforme retornados pelo cadastro: primeiro chamado = **1**, segundo chamado = **2**. ID inexistente usado no passo 10: **1002**.
-- As capturas de tela de cada execução estão em [`docs/testes/`](docs/testes/).
+- Banco novo: a pasta `instance/` foi removida antes do início e o banco foi criado com `uv run flask --app app init-db`.
+- API iniciada com `uv run flask --app app run --host=0.0.0.0 --port=5000`.
+- As requisições foram feitas por um cliente HTTP (script Python com `urllib`), enviando JSON com `Content-Type: application/json`.
+- **Reiniciar a API** significa encerrar o processo do servidor, confirmar que a porta 5000 deixou de responder e iniciá-lo novamente com o mesmo comando. Os dados só podem vir do arquivo `instance/chamados.sqlite`.
+- Os IDs usados foram os retornados pela API, sem pressupor a numeração: chamado A = **1**, chamado B = **2**, chamado C = **3**, ID inexistente = **1002**.
 
 ## Resumo
 
-| Passo | Teste | Operação | Esperado | Observado | Resultado |
+| Passo | Teste | Requisição | Esperado | Status observado | Resultado |
 |---|---|---|---|---|---|
-| 1 | Listar sem registros | `GET /chamados` | 200 e array vazio (`[]`). | 200 | ✅ Sucesso |
-| 2 | Cadastrar primeiro chamado | `POST /chamados` | 201, chamado criado com `id` gerado e `status` igual a `aberto`. | 201 | ✅ Sucesso |
-| 2 | Cadastrar segundo chamado | `POST /chamados` | 201, chamado criado com `id` diferente do primeiro e `status` igual a `aberto`. | 201 | ✅ Sucesso |
-| 3 | Listar os chamados | `GET /chamados` | 200 e array com os dois chamados cadastrados. | 200 | ✅ Sucesso |
-| 4 | Consultar primeiro chamado | `GET /chamados/{id} (id=1)` | 200 e os dados do primeiro chamado (`id` 1). | 200 | ✅ Sucesso |
-| 4 | Consultar segundo chamado | `GET /chamados/{id} (id=2)` | 200 e os dados do segundo chamado (`id` 2). | 200 | ✅ Sucesso |
-| 5 | Atualizar o primeiro chamado | `PUT /chamados/{id} (id=1)` | 200, mesmo `id` (1) e campos atualizados conforme o JSON enviado. | 200 | ✅ Sucesso |
-| 6 | Consultar primeiro chamado (atualizado) | `GET /chamados/{id} (id=1)` | 200 e o primeiro chamado (`id` 1) com os dados atualizados. | 200 | ✅ Sucesso |
-| 6 | Consultar segundo chamado (preservado) | `GET /chamados/{id} (id=2)` | 200 e o segundo chamado (`id` 2) sem alterações. | 200 | ✅ Sucesso |
-| 7 | Excluir o primeiro chamado | `DELETE /chamados/{id} (id=1)` | 204, sem corpo na resposta. | 204 | ✅ Sucesso |
-| 8 | Consultar o chamado excluído | `GET /chamados/{id} (id=1)` | 404 e `{"mensagem": "Chamado não encontrado"}`. | 404 | ✅ Sucesso |
-| 9 | Listar novamente | `GET /chamados` | 200 e array contendo apenas o segundo chamado (`id` 2). | 200 | ✅ Sucesso |
-| 10 | Atualizar ID inexistente | `PUT /chamados/{id} (id=1002)` | 404 e `{"mensagem": "Chamado não encontrado"}`, sem criar chamado. | 404 | ✅ Sucesso |
-| 10 | Excluir ID inexistente | `DELETE /chamados/{id} (id=1002)` | 404 e `{"mensagem": "Chamado não encontrado"}`, sem excluir nada. | 404 | ✅ Sucesso |
-| 10 | Listar para conferir que nada mudou | `GET /chamados` | 200 e array ainda contendo apenas o segundo chamado (`id` 2), sem alterações. | 200 | ✅ Sucesso |
+| 1 | Rota inicial | `GET /` | 200 e mensagem de funcionamento | 200 | ✅ Sucesso |
+| 1 | Listar com o banco vazio | `GET /chamados` | 200 e `[]` | 200 | ✅ Sucesso |
+| 2 | Cadastrar chamado A | `POST /chamados` | 201, `id` gerado pelo banco e `status` = `aberto` | 201 | ✅ Sucesso |
+| 2 | Cadastrar chamado B | `POST /chamados` | 201, `id` diferente do chamado A e `status` = `aberto` | 201 | ✅ Sucesso |
+| 2 | Listar os chamados | `GET /chamados` | 200 e array com A e B | 200 | ✅ Sucesso |
+| 3 | Consultar chamado A (id 1) após reiniciar | `GET /chamados/1` | 200 e os mesmos dados retornados no cadastro | 200 | ✅ Sucesso |
+| 3 | Listar após reiniciar | `GET /chamados` | 200 e array com A e B | 200 | ✅ Sucesso |
+| 4 | Atualizar chamado A (id 1) | `PUT /chamados/1` | 200, mesmo `id` (1) e todos os campos atualizados | 200 | ✅ Sucesso |
+| 4 | Consultar chamado B (id 2) | `GET /chamados/2` | 200 e chamado B sem alterações | 200 | ✅ Sucesso |
+| 5 | Consultar chamado A (id 1) após reiniciar | `GET /chamados/1` | 200 e os dados atualizados | 200 | ✅ Sucesso |
+| 5 | Consultar chamado B (id 2) após reiniciar | `GET /chamados/2` | 200 e chamado B sem alterações | 200 | ✅ Sucesso |
+| 6 | Listar após nova inicialização do banco | `GET /chamados` | 200 e array com A (atualizado) e B, sem perda de dados | 200 | ✅ Sucesso |
+| 7 | Excluir chamado A (id 1) | `DELETE /chamados/1` | 204, sem corpo | 204 | ✅ Sucesso |
+| 7 | Consultar chamado B (id 2) | `GET /chamados/2` | 200 e chamado B sem alterações | 200 | ✅ Sucesso |
+| 8 | Consultar chamado A (id 1) após reiniciar | `GET /chamados/1` | 404 e `{"mensagem": "Chamado não encontrado"}` | 404 | ✅ Sucesso |
+| 8 | Listar após reiniciar | `GET /chamados` | 200 e array apenas com B | 200 | ✅ Sucesso |
+| 9 | Consultar ID inexistente (1002) | `GET /chamados/1002` | 404 e `{"mensagem": "Chamado não encontrado"}` | 404 | ✅ Sucesso |
+| 9 | Atualizar ID inexistente (1002) | `PUT /chamados/1002` | 404 e `{"mensagem": "Chamado não encontrado"}`, sem criar registro | 404 | ✅ Sucesso |
+| 9 | Excluir ID inexistente (1002) | `DELETE /chamados/1002` | 404 e `{"mensagem": "Chamado não encontrado"}` | 404 | ✅ Sucesso |
+| 9 | Atualizar o chamado já excluído (id 1) | `PUT /chamados/1` | 404: atualizar um chamado já excluído não o recria | 404 | ✅ Sucesso |
+| 9 | Listar para conferir que nada mudou | `GET /chamados` | 200 e array apenas com B, sem alterações | 200 | ✅ Sucesso |
+| 10 | Cadastrar sem o campo `prioridade` | `POST /chamados` | 400 e mensagem indicando o campo ausente | 400 | ✅ Sucesso |
+| 10 | Cadastrar com `titulo` vazio | `POST /chamados` | 400 e mensagem indicando o campo inválido | 400 | ✅ Sucesso |
+| 10 | Atualizar chamado B (id 2) sem o campo `status` | `PUT /chamados/2` | 400 e mensagem indicando o campo ausente | 400 | ✅ Sucesso |
+| 10 | Listar para conferir que nenhuma requisição inválida alterou o banco | `GET /chamados` | 200 e array apenas com B, sem alterações | 200 | ✅ Sucesso |
+| 11 | Cadastrar chamado C | `POST /chamados` | 201 e `id` novo, sem reutilizar o ID excluído | 201 | ✅ Sucesso |
+| 11 | Listar após reiniciar | `GET /chamados` | 200 e array com B e C | 200 | ✅ Sucesso |
 
-**Total:** 15 de 15 execuções com sucesso.
+**Total:** 27 de 27 requisições com o resultado esperado.
 
-## Detalhamento por passo
+### Verificações exigidas pela atividade
 
-### Passo 1
+| Verificação | Onde foi testada | Resultado |
+|---|---|---|
+| Cadastrar, reiniciar a API e consultar o registro | Passos 2 e 3 | ✅ Sucesso |
+| Atualizar, reiniciar a API e conferir os novos dados | Passos 4 e 5 | ✅ Sucesso |
+| Excluir, reiniciar a API e confirmar 404 na consulta | Passos 7 e 8 | ✅ Sucesso |
+| Atualizar ou excluir não modifica os demais | Passos 4, 5, 7 e 8 | ✅ Sucesso |
+| Consultar, atualizar e excluir IDs inexistentes | Passo 9 | ✅ Sucesso |
+| Inicializar o banco de novo não apaga registros | Passo 6 | ✅ Sucesso |
+| Validações de entrada (400) sem alterar o banco | Passo 10 | ✅ Sucesso |
 
-#### Listar sem registros
+## Detalhamento
 
-- **Operação executada:** `GET /chamados`
-- **Resultado esperado:** 200 e array vazio (`[]`).
-- **Status observado:** `200`
+### Passo 1 — Inicializar um banco novo e iniciar a API
+
+> 🔄 `flask --app app init-db` executado: Banco de dados inicializado em instance/chamados.sqlite
+
+> 🔄 API iniciada (PID 529)
+
+#### Rota inicial
+
+- **Operação:** `GET /`
+- **Resultado esperado:** 200 e mensagem de funcionamento
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo01_00.png`](docs/testes/passo01_00.png)
+
+**Resposta observada:**
+
+```json
+{
+  "mensagem": "API de chamados em funcionamento"
+}
+```
+
+#### Listar com o banco vazio
+
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e `[]`
+- **Status observado:** `200` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
 
 **Resposta observada:**
 
@@ -52,15 +93,14 @@
 []
 ```
 
-### Passo 2
+### Passo 2 — Cadastrar dois chamados
 
-#### Cadastrar primeiro chamado
+#### Cadastrar chamado A
 
-- **Operação executada:** `POST /chamados`
-- **Resultado esperado:** 201, chamado criado com `id` gerado e `status` igual a `aberto`.
-- **Status observado:** `201`
+- **Operação:** `POST /chamados`
+- **Resultado esperado:** 201, `id` gerado pelo banco e `status` = `aberto`
+- **Status observado:** `201` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo02_01.png`](docs/testes/passo02_01.png)
 
 **JSON enviado:**
 
@@ -86,13 +126,12 @@
 }
 ```
 
-#### Cadastrar segundo chamado
+#### Cadastrar chamado B
 
-- **Operação executada:** `POST /chamados`
-- **Resultado esperado:** 201, chamado criado com `id` diferente do primeiro e `status` igual a `aberto`.
-- **Status observado:** `201`
+- **Operação:** `POST /chamados`
+- **Resultado esperado:** 201, `id` diferente do chamado A e `status` = `aberto`
+- **Status observado:** `201` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo02_02.png`](docs/testes/passo02_02.png)
 
 **JSON enviado:**
 
@@ -118,15 +157,12 @@
 }
 ```
 
-### Passo 3
-
 #### Listar os chamados
 
-- **Operação executada:** `GET /chamados`
-- **Resultado esperado:** 200 e array com os dois chamados cadastrados.
-- **Status observado:** `200`
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array com A e B
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo03_03.png`](docs/testes/passo03_03.png)
 
 **Resposta observada:**
 
@@ -151,15 +187,18 @@
 ]
 ```
 
-### Passo 4
+### Passo 3 — Reiniciar a API e consultar o chamado cadastrado
 
-#### Consultar primeiro chamado
+> 🔄 API encerrada (PID 529)
 
-- **Operação executada:** `GET /chamados/{id}` → `GET /chamados/1`
-- **Resultado esperado:** 200 e os dados do primeiro chamado (`id` 1).
-- **Status observado:** `200`
+> 🔄 API iniciada (PID 540)
+
+#### Consultar chamado A (id 1) após reiniciar
+
+- **Operação:** `GET /chamados/1`
+- **Resultado esperado:** 200 e os mesmos dados retornados no cadastro
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo04_04.png`](docs/testes/passo04_04.png)
 
 **Resposta observada:**
 
@@ -174,36 +213,44 @@
 }
 ```
 
-#### Consultar segundo chamado
+#### Listar após reiniciar
 
-- **Operação executada:** `GET /chamados/{id}` → `GET /chamados/2`
-- **Resultado esperado:** 200 e os dados do segundo chamado (`id` 2).
-- **Status observado:** `200`
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array com A e B
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo04_05.png`](docs/testes/passo04_05.png)
 
 **Resposta observada:**
 
 ```json
-{
-  "id": 2,
-  "titulo": "Computador não liga",
-  "descricao": "O computador da recepção não liga após queda de energia.",
-  "solicitante": "Bruno",
-  "prioridade": "alta",
-  "status": "aberto"
-}
+[
+  {
+    "id": 1,
+    "titulo": "Impressora sem conexão",
+    "descricao": "A impressora do laboratório não aparece na rede.",
+    "solicitante": "Ana",
+    "prioridade": "media",
+    "status": "aberto"
+  },
+  {
+    "id": 2,
+    "titulo": "Computador não liga",
+    "descricao": "O computador da recepção não liga após queda de energia.",
+    "solicitante": "Bruno",
+    "prioridade": "alta",
+    "status": "aberto"
+  }
+]
 ```
 
-### Passo 5
+### Passo 4 — Atualizar o chamado A sem modificar o B
 
-#### Atualizar o primeiro chamado
+#### Atualizar chamado A (id 1)
 
-- **Operação executada:** `PUT /chamados/{id}` → `PUT /chamados/1`
-- **Resultado esperado:** 200, mesmo `id` (1) e campos atualizados conforme o JSON enviado.
-- **Status observado:** `200`
+- **Operação:** `PUT /chamados/1`
+- **Resultado esperado:** 200, mesmo `id` (1) e todos os campos atualizados
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo05_06.png`](docs/testes/passo05_06.png)
 
 **JSON enviado:**
 
@@ -212,8 +259,8 @@
   "titulo": "Impressora sem conexão (urgente)",
   "descricao": "A impressora do laboratório continua fora da rede após reinício.",
   "solicitante": "Ana Souza",
-  "status": "em_andamento",
-  "prioridade": "alta"
+  "prioridade": "alta",
+  "status": "em_andamento"
 }
 ```
 
@@ -230,36 +277,12 @@
 }
 ```
 
-### Passo 6
+#### Consultar chamado B (id 2)
 
-#### Consultar primeiro chamado (atualizado)
-
-- **Operação executada:** `GET /chamados/{id}` → `GET /chamados/1`
-- **Resultado esperado:** 200 e o primeiro chamado (`id` 1) com os dados atualizados.
-- **Status observado:** `200`
+- **Operação:** `GET /chamados/2`
+- **Resultado esperado:** 200 e chamado B sem alterações
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo06_07.png`](docs/testes/passo06_07.png)
-
-**Resposta observada:**
-
-```json
-{
-  "id": 1,
-  "titulo": "Impressora sem conexão (urgente)",
-  "descricao": "A impressora do laboratório continua fora da rede após reinício.",
-  "solicitante": "Ana Souza",
-  "prioridade": "alta",
-  "status": "em_andamento"
-}
-```
-
-#### Consultar segundo chamado (preservado)
-
-- **Operação executada:** `GET /chamados/{id}` → `GET /chamados/2`
-- **Resultado esperado:** 200 e o segundo chamado (`id` 2) sem alterações.
-- **Status observado:** `200`
-- **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo06_08.png`](docs/testes/passo06_08.png)
 
 **Resposta observada:**
 
@@ -274,29 +297,135 @@
 }
 ```
 
-### Passo 7
+### Passo 5 — Reiniciar a API e conferir a atualização
 
-#### Excluir o primeiro chamado
+> 🔄 API encerrada (PID 540)
 
-- **Operação executada:** `DELETE /chamados/{id}` → `DELETE /chamados/1`
-- **Resultado esperado:** 204, sem corpo na resposta.
-- **Status observado:** `204`
+> 🔄 API iniciada (PID 549)
+
+#### Consultar chamado A (id 1) após reiniciar
+
+- **Operação:** `GET /chamados/1`
+- **Resultado esperado:** 200 e os dados atualizados
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo07_09.png`](docs/testes/passo07_09.png)
+
+**Resposta observada:**
+
+```json
+{
+  "id": 1,
+  "titulo": "Impressora sem conexão (urgente)",
+  "descricao": "A impressora do laboratório continua fora da rede após reinício.",
+  "solicitante": "Ana Souza",
+  "prioridade": "alta",
+  "status": "em_andamento"
+}
+```
+
+#### Consultar chamado B (id 2) após reiniciar
+
+- **Operação:** `GET /chamados/2`
+- **Resultado esperado:** 200 e chamado B sem alterações
+- **Status observado:** `200` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**Resposta observada:**
+
+```json
+{
+  "id": 2,
+  "titulo": "Computador não liga",
+  "descricao": "O computador da recepção não liga após queda de energia.",
+  "solicitante": "Bruno",
+  "prioridade": "alta",
+  "status": "aberto"
+}
+```
+
+### Passo 6 — Executar a inicialização do banco novamente (não deve apagar registros)
+
+> 🔄 API encerrada (PID 549)
+
+> 🔄 `flask --app app init-db` executado: Banco de dados inicializado em instance/chamados.sqlite
+
+> 🔄 API iniciada (PID 560)
+
+#### Listar após nova inicialização do banco
+
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array com A (atualizado) e B, sem perda de dados
+- **Status observado:** `200` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**Resposta observada:**
+
+```json
+[
+  {
+    "id": 1,
+    "titulo": "Impressora sem conexão (urgente)",
+    "descricao": "A impressora do laboratório continua fora da rede após reinício.",
+    "solicitante": "Ana Souza",
+    "prioridade": "alta",
+    "status": "em_andamento"
+  },
+  {
+    "id": 2,
+    "titulo": "Computador não liga",
+    "descricao": "O computador da recepção não liga após queda de energia.",
+    "solicitante": "Bruno",
+    "prioridade": "alta",
+    "status": "aberto"
+  }
+]
+```
+
+### Passo 7 — Excluir o chamado A sem modificar o B
+
+#### Excluir chamado A (id 1)
+
+- **Operação:** `DELETE /chamados/1`
+- **Resultado esperado:** 204, sem corpo
+- **Status observado:** `204` (Content-Type: `—`)
+- **Resultado:** ✅ Sucesso
 
 **Resposta observada:**
 
 _(sem corpo)_
 
-### Passo 8
+#### Consultar chamado B (id 2)
 
-#### Consultar o chamado excluído
-
-- **Operação executada:** `GET /chamados/{id}` → `GET /chamados/1`
-- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`.
-- **Status observado:** `404`
+- **Operação:** `GET /chamados/2`
+- **Resultado esperado:** 200 e chamado B sem alterações
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo08_10.png`](docs/testes/passo08_10.png)
+
+**Resposta observada:**
+
+```json
+{
+  "id": 2,
+  "titulo": "Computador não liga",
+  "descricao": "O computador da recepção não liga após queda de energia.",
+  "solicitante": "Bruno",
+  "prioridade": "alta",
+  "status": "aberto"
+}
+```
+
+### Passo 8 — Reiniciar a API e confirmar a exclusão
+
+> 🔄 API encerrada (PID 560)
+
+> 🔄 API iniciada (PID 568)
+
+#### Consultar chamado A (id 1) após reiniciar
+
+- **Operação:** `GET /chamados/1`
+- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`
+- **Status observado:** `404` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
 
 **Resposta observada:**
 
@@ -306,15 +435,12 @@ _(sem corpo)_
 }
 ```
 
-### Passo 9
+#### Listar após reiniciar
 
-#### Listar novamente
-
-- **Operação executada:** `GET /chamados`
-- **Resultado esperado:** 200 e array contendo apenas o segundo chamado (`id` 2).
-- **Status observado:** `200`
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array apenas com B
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo09_11.png`](docs/testes/passo09_11.png)
 
 **Resposta observada:**
 
@@ -331,15 +457,29 @@ _(sem corpo)_
 ]
 ```
 
-### Passo 10
+### Passo 9 — Operações com ID inexistente
 
-#### Atualizar ID inexistente
+#### Consultar ID inexistente (1002)
 
-- **Operação executada:** `PUT /chamados/{id}` → `PUT /chamados/1002`
-- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`, sem criar chamado.
-- **Status observado:** `404`
+- **Operação:** `GET /chamados/1002`
+- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`
+- **Status observado:** `404` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo10_12.png`](docs/testes/passo10_12.png)
+
+**Resposta observada:**
+
+```json
+{
+  "mensagem": "Chamado não encontrado"
+}
+```
+
+#### Atualizar ID inexistente (1002)
+
+- **Operação:** `PUT /chamados/1002`
+- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`, sem criar registro
+- **Status observado:** `404` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
 
 **JSON enviado:**
 
@@ -348,8 +488,8 @@ _(sem corpo)_
   "titulo": "Impressora sem conexão (urgente)",
   "descricao": "A impressora do laboratório continua fora da rede após reinício.",
   "solicitante": "Ana Souza",
-  "status": "em_andamento",
-  "prioridade": "alta"
+  "prioridade": "alta",
+  "status": "em_andamento"
 }
 ```
 
@@ -361,13 +501,39 @@ _(sem corpo)_
 }
 ```
 
-#### Excluir ID inexistente
+#### Excluir ID inexistente (1002)
 
-- **Operação executada:** `DELETE /chamados/{id}` → `DELETE /chamados/1002`
-- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`, sem excluir nada.
-- **Status observado:** `404`
+- **Operação:** `DELETE /chamados/1002`
+- **Resultado esperado:** 404 e `{"mensagem": "Chamado não encontrado"}`
+- **Status observado:** `404` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo10_13.png`](docs/testes/passo10_13.png)
+
+**Resposta observada:**
+
+```json
+{
+  "mensagem": "Chamado não encontrado"
+}
+```
+
+#### Atualizar o chamado já excluído (id 1)
+
+- **Operação:** `PUT /chamados/1`
+- **Resultado esperado:** 404: atualizar um chamado já excluído não o recria
+- **Status observado:** `404` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**JSON enviado:**
+
+```json
+{
+  "titulo": "Impressora sem conexão (urgente)",
+  "descricao": "A impressora do laboratório continua fora da rede após reinício.",
+  "solicitante": "Ana Souza",
+  "prioridade": "alta",
+  "status": "em_andamento"
+}
+```
 
 **Resposta observada:**
 
@@ -379,11 +545,10 @@ _(sem corpo)_
 
 #### Listar para conferir que nada mudou
 
-- **Operação executada:** `GET /chamados`
-- **Resultado esperado:** 200 e array ainda contendo apenas o segundo chamado (`id` 2), sem alterações.
-- **Status observado:** `200`
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array apenas com B, sem alterações
+- **Status observado:** `200` (Content-Type: `application/json`)
 - **Resultado:** ✅ Sucesso
-- **Captura de tela:** [`passo10_14.png`](docs/testes/passo10_14.png)
 
 **Resposta observada:**
 
@@ -400,6 +565,178 @@ _(sem corpo)_
 ]
 ```
 
+### Passo 10 — Validações de entrada
+
+#### Cadastrar sem o campo `prioridade`
+
+- **Operação:** `POST /chamados`
+- **Resultado esperado:** 400 e mensagem indicando o campo ausente
+- **Status observado:** `400` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**JSON enviado:**
+
+```json
+{
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana"
+}
+```
+
+**Resposta observada:**
+
+```json
+{
+  "mensagem": "Campos obrigatórios ausentes: prioridade."
+}
+```
+
+#### Cadastrar com `titulo` vazio
+
+- **Operação:** `POST /chamados`
+- **Resultado esperado:** 400 e mensagem indicando o campo inválido
+- **Status observado:** `400` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**JSON enviado:**
+
+```json
+{
+  "titulo": "   ",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media"
+}
+```
+
+**Resposta observada:**
+
+```json
+{
+  "mensagem": "Campos devem ser textos não vazios: titulo."
+}
+```
+
+#### Atualizar chamado B (id 2) sem o campo `status`
+
+- **Operação:** `PUT /chamados/2`
+- **Resultado esperado:** 400 e mensagem indicando o campo ausente
+- **Status observado:** `400` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**JSON enviado:**
+
+```json
+{
+  "titulo": "Impressora sem conexão (urgente)",
+  "descricao": "A impressora do laboratório continua fora da rede após reinício.",
+  "solicitante": "Ana Souza",
+  "prioridade": "alta"
+}
+```
+
+**Resposta observada:**
+
+```json
+{
+  "mensagem": "Campos obrigatórios ausentes: status."
+}
+```
+
+#### Listar para conferir que nenhuma requisição inválida alterou o banco
+
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array apenas com B, sem alterações
+- **Status observado:** `200` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**Resposta observada:**
+
+```json
+[
+  {
+    "id": 2,
+    "titulo": "Computador não liga",
+    "descricao": "O computador da recepção não liga após queda de energia.",
+    "solicitante": "Bruno",
+    "prioridade": "alta",
+    "status": "aberto"
+  }
+]
+```
+
+### Passo 11 — Novo cadastro após exclusão
+
+#### Cadastrar chamado C
+
+- **Operação:** `POST /chamados`
+- **Resultado esperado:** 201 e `id` novo, sem reutilizar o ID excluído
+- **Status observado:** `201` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**JSON enviado:**
+
+```json
+{
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media"
+}
+```
+
+**Resposta observada:**
+
+```json
+{
+  "id": 3,
+  "titulo": "Impressora sem conexão",
+  "descricao": "A impressora do laboratório não aparece na rede.",
+  "solicitante": "Ana",
+  "prioridade": "media",
+  "status": "aberto"
+}
+```
+
+> 🔄 API encerrada (PID 568)
+
+> 🔄 API iniciada (PID 585)
+
+#### Listar após reiniciar
+
+- **Operação:** `GET /chamados`
+- **Resultado esperado:** 200 e array com B e C
+- **Status observado:** `200` (Content-Type: `application/json`)
+- **Resultado:** ✅ Sucesso
+
+**Resposta observada:**
+
+```json
+[
+  {
+    "id": 2,
+    "titulo": "Computador não liga",
+    "descricao": "O computador da recepção não liga após queda de energia.",
+    "solicitante": "Bruno",
+    "prioridade": "alta",
+    "status": "aberto"
+  },
+  {
+    "id": 3,
+    "titulo": "Impressora sem conexão",
+    "descricao": "A impressora do laboratório não aparece na rede.",
+    "solicitante": "Ana",
+    "prioridade": "media",
+    "status": "aberto"
+  }
+]
+```
+
+> 🔄 API encerrada (PID 585)
+
 ## Conclusão
 
-Todos os cenários do roteiro apresentaram o comportamento esperado na primeira execução. Não foram encontradas falhas, portanto não foi necessária nenhuma correção nem nova execução.
+Todas as operações usaram o banco SQLite e mantiveram os dados após cada reinício da API. O cadastro, a atualização e a exclusão foram persistidos, os demais registros não foram afetados, e IDs inexistentes retornaram 404 com mensagem JSON. Executar a inicialização do banco novamente não apagou registros. Não foram encontradas falhas, portanto não foi necessária nenhuma correção nem nova execução.
+
+> O registro dos testes da semana 03 (CRUD em memória pela Swagger UI) continua disponível na tag `semana-03` do repositório.

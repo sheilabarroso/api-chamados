@@ -1,11 +1,113 @@
-from flasgger import Swagger
-from flask import Flask, jsonify, request
+import os
+import sqlite3
 
-app = Flask(__name__)
+import click
+from flasgger import Swagger
+from flask import Flask, g, jsonify, request
+
+app = Flask(__name__, instance_relative_config=True)
 # Exibe acentos normalmente nas respostas JSON (ex.: "não" em vez de "não")
 app.json.ensure_ascii = False
 # Mantém os campos na ordem em que foram definidos (id, titulo, ..., status)
 app.json.sort_keys = False
+
+# O arquivo do banco fica na pasta instance/ (ignorada pelo Git)
+app.config["DATABASE"] = os.path.join(app.instance_path, "chamados.sqlite")
+
+# ---------------------------------------------------------------------------
+# Banco de dados (SQLite)
+# ---------------------------------------------------------------------------
+CAMPOS_CADASTRO = ["titulo", "descricao", "solicitante", "prioridade"]
+CAMPOS_ATUALIZACAO = ["titulo", "descricao", "solicitante", "prioridade", "status"]
+
+
+def get_db():
+    """Abre (uma vez por requisição) a conexão com o banco."""
+    if "db" not in g:
+        os.makedirs(app.instance_path, exist_ok=True)
+        g.db = sqlite3.connect(app.config["DATABASE"])
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(erro=None):
+    """Fecha a conexão ao final de cada requisição."""
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    """Cria as tabelas definidas em schema.sql sem apagar dados existentes."""
+    db = get_db()
+    with app.open_resource("schema.sql") as arquivo:
+        db.executescript(arquivo.read().decode("utf-8"))
+    db.commit()
+
+
+@app.cli.command("init-db")
+def init_db_command():
+    """Inicializa o banco de dados (cria a tabela se ainda não existir)."""
+    init_db()
+    click.echo(f"Banco de dados inicializado em {app.config['DATABASE']}")
+
+
+def linha_para_dict(linha):
+    return {
+        "id": linha["id"],
+        "titulo": linha["titulo"],
+        "descricao": linha["descricao"],
+        "solicitante": linha["solicitante"],
+        "prioridade": linha["prioridade"],
+        "status": linha["status"],
+    }
+
+
+def buscar_por_id(id):
+    linha = get_db().execute(
+        "SELECT id, titulo, descricao, solicitante, prioridade, status"
+        " FROM chamados WHERE id = ?",
+        (id,),
+    ).fetchone()
+    return linha_para_dict(linha) if linha is not None else None
+
+
+# ---------------------------------------------------------------------------
+# Validações
+# ---------------------------------------------------------------------------
+def validar(dados, campos):
+    """Retorna uma mensagem de erro ou None se os dados forem válidos."""
+    if not isinstance(dados, dict):
+        return "O corpo da requisição deve ser um objeto JSON."
+
+    faltando = [c for c in campos if c not in dados]
+    if faltando:
+        return "Campos obrigatórios ausentes: " + ", ".join(faltando) + "."
+
+    invalidos = [
+        c for c in campos if not isinstance(dados[c], str) or not dados[c].strip()
+    ]
+    if invalidos:
+        return "Campos devem ser textos não vazios: " + ", ".join(invalidos) + "."
+
+    return None
+
+
+def erro(mensagem, status):
+    return jsonify({"mensagem": mensagem}), status
+
+
+def chamado_nao_encontrado():
+    return erro("Chamado não encontrado", 404)
+
+
+@app.errorhandler(404)
+def rota_nao_encontrada(e):
+    # Mantém as respostas em JSON também para rotas ou IDs inválidos
+    # (ex.: /chamados/abc, que não corresponde a um ID inteiro)
+    return erro("Recurso não encontrado", 404)
+
 
 # ---------------------------------------------------------------------------
 # Documentação com Flasgger (Swagger 2.0)
@@ -23,22 +125,31 @@ template = {
         "title": "API de Chamados de Suporte",
         "description": (
             "API para cadastro, listagem, consulta, atualização e exclusão "
-            "de chamados de suporte. Os dados são mantidos em memória e são "
-            "perdidos quando o servidor é reiniciado."
+            "de chamados de suporte. Os dados são persistidos em um banco "
+            "SQLite e permanecem disponíveis após reiniciar a API."
         ),
-        "version": "0.3.0",
+        "version": "0.4.0",
     },
     "consumes": ["application/json"],
     "produces": ["application/json"],
     "tags": [
         {"name": "Status", "description": "Verificação de funcionamento da API"},
-        {"name": "Chamados", "description": "Operações de CRUD de chamados de suporte"},
+        {"name": "Chamados", "description": "Operações de CRUD de chamados de suporte (SQLite)"},
     ],
     "definitions": {
         "Mensagem": {
             "type": "object",
             "properties": {
                 "mensagem": {"type": "string", "example": "Chamado não encontrado"}
+            },
+        },
+        "Erro": {
+            "type": "object",
+            "properties": {
+                "mensagem": {
+                    "type": "string",
+                    "example": "Campos obrigatórios ausentes: prioridade.",
+                }
             },
         },
         "NovoChamado": {
@@ -69,7 +180,7 @@ template = {
         },
         "AtualizacaoChamado": {
             "type": "object",
-            "required": ["titulo", "descricao", "solicitante", "status", "prioridade"],
+            "required": ["titulo", "descricao", "solicitante", "prioridade", "status"],
             "properties": {
                 "titulo": {
                     "type": "string",
@@ -86,15 +197,15 @@ template = {
                     "description": "Nome de quem abriu o chamado",
                     "example": "Ana",
                 },
-                "status": {
-                    "type": "string",
-                    "description": "Situação do chamado (ex.: aberto, em_andamento, fechado)",
-                    "example": "em_andamento",
-                },
                 "prioridade": {
                     "type": "string",
                     "description": "Prioridade do chamado (ex.: baixa, media, alta)",
                     "example": "alta",
+                },
+                "status": {
+                    "type": "string",
+                    "description": "Situação do chamado (ex.: aberto, em_andamento, fechado)",
+                    "example": "em_andamento",
                 },
             },
         },
@@ -103,7 +214,7 @@ template = {
             "properties": {
                 "id": {
                     "type": "integer",
-                    "description": "Identificador gerado pela API",
+                    "description": "Identificador gerado pelo banco de dados",
                     "example": 1,
                 },
                 "titulo": {"type": "string", "example": "Impressora sem conexão"},
@@ -120,32 +231,6 @@ template = {
 }
 
 swagger = Swagger(app, template=template)
-
-# ---------------------------------------------------------------------------
-# Armazenamento em memória: os dados são perdidos ao reiniciar o servidor
-# ---------------------------------------------------------------------------
-chamados = []
-proximo_id = 1
-
-CAMPOS_EDITAVEIS = ["titulo", "descricao", "solicitante", "status", "prioridade"]
-
-
-def buscar_por_id(id):
-    for chamado in chamados:
-        if chamado["id"] == id:
-            return chamado
-    return None
-
-
-def chamado_nao_encontrado():
-    return jsonify({"mensagem": "Chamado não encontrado"}), 404
-
-
-@app.errorhandler(404)
-def rota_nao_encontrada(erro):
-    # Mantém as respostas em JSON também para rotas ou IDs inválidos
-    # (ex.: /chamados/abc, que não corresponde a um ID inteiro)
-    return jsonify({"mensagem": "Recurso não encontrado"}), 404
 
 
 # ---------------------------------------------------------------------------
@@ -181,8 +266,9 @@ def criar_chamado():
       - Chamados
     summary: Cadastrar chamado
     description: >
-      Cadastra um novo chamado de suporte. A API gera um `id` inteiro e
-      único durante a execução e define o `status` inicial como `aberto`.
+      Cadastra um novo chamado no banco SQLite. O banco gera o `id` e o
+      `status` inicial é definido como `aberto`. Os quatro campos são
+      obrigatórios e devem ser textos não vazios.
     consumes:
       - application/json
     produces:
@@ -199,24 +285,31 @@ def criar_chamado():
         description: Chamado criado com sucesso
         schema:
           $ref: '#/definitions/Chamado'
+      400:
+        description: Corpo inválido (não é objeto JSON, campo ausente ou vazio)
+        schema:
+          $ref: '#/definitions/Erro'
     """
-    global proximo_id
+    dados = request.get_json(silent=True)
+    mensagem = validar(dados, CAMPOS_CADASTRO)
+    if mensagem:
+        return erro(mensagem, 400)
 
-    dados = request.get_json()
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO chamados (titulo, descricao, solicitante, prioridade, status)"
+        " VALUES (?, ?, ?, ?, ?)",
+        (
+            dados["titulo"],
+            dados["descricao"],
+            dados["solicitante"],
+            dados["prioridade"],
+            "aberto",
+        ),
+    )
+    db.commit()
 
-    chamado = {
-        "id": proximo_id,
-        "titulo": dados["titulo"],
-        "descricao": dados["descricao"],
-        "solicitante": dados["solicitante"],
-        "prioridade": dados["prioridade"],
-        "status": "aberto",
-    }
-
-    chamados.append(chamado)
-    proximo_id += 1
-
-    return jsonify(chamado), 201
+    return jsonify(buscar_por_id(cursor.lastrowid)), 201
 
 
 @app.get("/chamados")
@@ -227,8 +320,8 @@ def listar_chamados():
       - Chamados
     summary: Listar chamados
     description: >
-      Retorna um array com todos os chamados cadastrados. Quando não há
-      chamados, retorna um array vazio (`[]`).
+      Consulta o banco e retorna um array com todos os chamados, ordenados
+      pelo `id`. Quando não há chamados, retorna um array vazio (`[]`).
     produces:
       - application/json
     responses:
@@ -239,7 +332,11 @@ def listar_chamados():
           items:
             $ref: '#/definitions/Chamado'
     """
-    return jsonify(chamados), 200
+    linhas = get_db().execute(
+        "SELECT id, titulo, descricao, solicitante, prioridade, status"
+        " FROM chamados ORDER BY id"
+    ).fetchall()
+    return jsonify([linha_para_dict(linha) for linha in linhas]), 200
 
 
 @app.get("/chamados/<int:id>")
@@ -249,7 +346,7 @@ def buscar_chamado(id):
     tags:
       - Chamados
     summary: Consultar chamado por ID
-    description: Retorna os dados do chamado cujo `id` foi informado no caminho.
+    description: Retorna do banco o chamado cujo `id` foi informado no caminho.
     produces:
       - application/json
     parameters:
@@ -283,10 +380,10 @@ def atualizar_chamado(id):
       - Chamados
     summary: Atualizar chamado
     description: >
-      Atualiza os campos editáveis (`titulo`, `descricao`, `solicitante`,
-      `status` e `prioridade`) do chamado informado no caminho. O `id` é
-      preservado. A operação não cria um novo chamado nem altera outros
-      registros.
+      Atualiza no banco os campos `titulo`, `descricao`, `solicitante`,
+      `prioridade` e `status` do chamado informado no caminho. Os cinco
+      campos são obrigatórios e devem ser textos não vazios. O `id` é
+      preservado e nenhum outro chamado é alterado.
     consumes:
       - application/json
     produces:
@@ -308,23 +405,40 @@ def atualizar_chamado(id):
         description: Chamado atualizado com sucesso
         schema:
           $ref: '#/definitions/Chamado'
+      400:
+        description: Corpo inválido (não é objeto JSON, campo ausente ou vazio)
+        schema:
+          $ref: '#/definitions/Erro'
       404:
         description: Chamado não encontrado
         schema:
           $ref: '#/definitions/Mensagem'
     """
-    chamado = buscar_por_id(id)
-    if chamado is None:
+    if buscar_por_id(id) is None:
         return chamado_nao_encontrado()
 
-    dados = request.get_json()
+    dados = request.get_json(silent=True)
+    mensagem = validar(dados, CAMPOS_ATUALIZACAO)
+    if mensagem:
+        return erro(mensagem, 400)
 
-    # Atualiza apenas os campos editáveis; o "id" nunca é alterado
-    for campo in CAMPOS_EDITAVEIS:
-        if campo in dados:
-            chamado[campo] = dados[campo]
+    db = get_db()
+    db.execute(
+        "UPDATE chamados"
+        " SET titulo = ?, descricao = ?, solicitante = ?, prioridade = ?, status = ?"
+        " WHERE id = ?",
+        (
+            dados["titulo"],
+            dados["descricao"],
+            dados["solicitante"],
+            dados["prioridade"],
+            dados["status"],
+            id,
+        ),
+    )
+    db.commit()
 
-    return jsonify(chamado), 200
+    return jsonify(buscar_por_id(id)), 200
 
 
 @app.delete("/chamados/<int:id>")
@@ -334,7 +448,9 @@ def excluir_chamado(id):
     tags:
       - Chamados
     summary: Excluir chamado
-    description: Remove o chamado informado no caminho. Em caso de sucesso, a resposta não possui corpo.
+    description: >
+      Remove do banco o chamado informado no caminho. Em caso de sucesso,
+      a resposta não possui corpo.
     produces:
       - application/json
     parameters:
@@ -351,10 +467,11 @@ def excluir_chamado(id):
         schema:
           $ref: '#/definitions/Mensagem'
     """
-    chamado = buscar_por_id(id)
-    if chamado is None:
-        return chamado_nao_encontrado()
+    db = get_db()
+    cursor = db.execute("DELETE FROM chamados WHERE id = ?", (id,))
+    db.commit()
 
-    chamados.remove(chamado)
+    if cursor.rowcount == 0:
+        return chamado_nao_encontrado()
 
     return "", 204
