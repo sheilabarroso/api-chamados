@@ -8,7 +8,16 @@
 
 Desenvolver uma API de chamados de suporte utilizando Python e Flask, com o ambiente e as dependências gerenciados pelo `uv`.
 
-Nesta etapa (semana 02), a API permite **cadastrar**, **listar** e **consultar por identificador** os chamados de suporte. Os dados ficam armazenados **em memória** (em uma lista Python), por isso são perdidos quando o servidor é reiniciado. Esse comportamento é esperado nesta etapa, que não utiliza banco de dados.
+Nesta etapa (semana 03), a API oferece o **CRUD completo** de chamados: **cadastrar**, **listar**, **consultar por identificador**, **atualizar** e **excluir**. Todas as operações estão documentadas com **Flasgger** (Swagger 2.0) e foram testadas pela Swagger UI. O registro dos testes está em [`TESTES.md`](TESTES.md).
+
+Os dados ficam armazenados **em memória** (em uma lista Python), por isso são perdidos quando o servidor é reiniciado. Esse comportamento é esperado nesta etapa, que não utiliza banco de dados.
+
+## Tecnologias
+
+- Python
+- Flask
+- Flasgger (documentação Swagger 2.0)
+- uv (ambiente e dependências)
 
 ## Pré-requisitos
 
@@ -26,7 +35,7 @@ Na pasta do projeto, execute:
 uv sync --locked
 ```
 
-Esse comando cria o ambiente virtual `.venv` e instala exatamente as versões registradas no `uv.lock`.
+Esse comando cria o ambiente virtual `.venv` e instala exatamente as versões registradas no `uv.lock` (Flask e Flasgger).
 
 ## Execução da aplicação
 
@@ -36,6 +45,17 @@ uv run flask --app app run --host=0.0.0.0 --port=5000
 
 A aplicação ficará disponível em `http://localhost:5000`. No GitHub Codespaces, a porta `5000` aparece na aba **Portas (Ports)** e pode ser aberta no navegador.
 
+## Documentação da API (Swagger)
+
+Com a aplicação em execução, acesse:
+
+| Recurso                          | Endereço                                  |
+|----------------------------------|-------------------------------------------|
+| Swagger UI (documentação e testes) | `http://localhost:5000/apidocs/`        |
+| Especificação JSON (Swagger 2.0)   | `http://localhost:5000/apispec_1.json`  |
+
+Na Swagger UI, abra uma operação, clique em **Try it out**, preencha o `id` e/ou o corpo JSON e clique em **Execute** para testá-la.
+
 ## Endpoints
 
 | Método | Rota             | Descrição                          | Status de sucesso |
@@ -44,8 +64,10 @@ A aplicação ficará disponível em `http://localhost:5000`. No GitHub Codespac
 | POST   | `/chamados`      | Cadastra um novo chamado           | 201               |
 | GET    | `/chamados`      | Lista todos os chamados            | 200               |
 | GET    | `/chamados/{id}` | Consulta um chamado pelo `id`      | 200 (ou 404)      |
+| PUT    | `/chamados/{id}` | Atualiza um chamado pelo `id`      | 200 (ou 404)      |
+| DELETE | `/chamados/{id}` | Exclui um chamado pelo `id`        | 204 (ou 404)      |
 
-Todas as respostas são em JSON (`Content-Type: application/json`).
+As respostas são em JSON (`Content-Type: application/json`), exceto a exclusão bem-sucedida (`204`), que não possui corpo.
 
 ### GET /
 
@@ -117,3 +139,35 @@ curl -i http://localhost:5000/chamados/1
   "mensagem": "Chamado não encontrado"
 }
 ```
+
+### PUT /chamados/{id}
+
+Atualiza os campos editáveis `titulo`, `descricao`, `solicitante`, `status` e `prioridade`. O `id` é preservado, e nenhum outro chamado é alterado.
+
+```bash
+curl -i -X PUT http://localhost:5000/chamados/1 \
+  -H "Content-Type: application/json" \
+  -d '{
+    "titulo": "Impressora sem conexão (urgente)",
+    "descricao": "A impressora do laboratório continua fora da rede.",
+    "solicitante": "Ana",
+    "status": "em_andamento",
+    "prioridade": "alta"
+  }'
+```
+
+- Se o chamado existir: `200 OK` com o chamado atualizado.
+- Se não existir: `404 Not Found` com `{"mensagem": "Chamado não encontrado"}`.
+
+### DELETE /chamados/{id}
+
+```bash
+curl -i -X DELETE http://localhost:5000/chamados/1
+```
+
+- Se o chamado existir: `204 No Content`, sem corpo na resposta.
+- Se não existir: `404 Not Found` com `{"mensagem": "Chamado não encontrado"}`.
+
+## Testes
+
+O roteiro de testes manuais do CRUD, executado pela Swagger UI, está registrado em [`TESTES.md`](TESTES.md). As capturas de tela estão em [`docs/testes/`](docs/testes/).
