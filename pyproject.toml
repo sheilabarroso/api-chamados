@@ -1,0 +1,9 @@
+[project]
+name = "api-chamados"
+version = "0.1.0"
+description = "API de chamados de suporte com Flask"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "flask>=3.1.3",
+]
